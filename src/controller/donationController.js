@@ -52,3 +52,17 @@ exports.getCharityDonations = async (req, res) => {
     return res.status(500).json({ error: "Internal server error" });
   }
 };
+
+
+exports.downloadReceipt = async (req, res) => {
+  try {
+    const result = await donationService.getReceiptFile(req.params.id, req.user);
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.download(result.filePath, result.fileName);
+  } catch (error) {
+    console.error("Receipt download error:", error);
+    return res.status(500).json({ error: "Failed to download receipt" });
+  }
+};

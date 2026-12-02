@@ -1,5 +1,8 @@
 const { Donation, Charity, Project, sequelize } = require('../models');
 const axios = require("axios");
+const fs = require("fs");
+const { generateDonationReceipt } = require("../utils/receiptGenerator");
+const { sendDonationConfirmationEmail } = require("../utils/emailService");
 
 
 const CASHFREE_APP_ID = process.env.CASHFREE_APP_ID;
@@ -110,9 +113,10 @@ const verifyDonation = async (userId, orderId) => {
     }
   }
 
-  if (isPaid) {
+    if (isPaid) {
     const receiptNumber = `REC-${new Date().getFullYear()}-${donation.id}`;
 
+    // 1. DB Transaction ONLY updates donation + project raised_amount
     await sequelize.transaction(async (t) => {
       await donation.update(
         {
@@ -130,7 +134,26 @@ const verifyDonation = async (userId, orderId) => {
           transaction: t,
         });
       }
-    });
+    }); // <-- Transaction closes and commits HERE!
+
+    // 2. AFTER transaction commits: generate PDF & save receipt_path
+    const charity = await Charity.findByPk(donation.charity_id);
+    const project = donation.project_id ? await Project.findByPk(donation.project_id) : null;
+
+    const { filePath, fileName } = await generateDonationReceipt({ donation, charity, project });
+    await donation.update({ receipt_path: filePath });
+
+    // 3. Send confirmation email (won't fail the payment if email fails)
+    try {
+      await sendDonationConfirmationEmail({
+        donation,
+        charity,
+        receiptPath: filePath,
+        receiptFileName: fileName,
+      });
+    } catch (emailErr) {
+      console.error("Failed to send confirmation email:", emailErr.message);
+    }
 
     return { success: true, message: "Donation successful", donation };
   } else {
@@ -139,8 +162,7 @@ const verifyDonation = async (userId, orderId) => {
   }
 };
 
-
-//  Donor's Past Donations
+// Donor's Past Donations
 const getMyDonations = async (userId) => {
   return await Donation.findAll({
     where: { user_id: userId },
@@ -152,8 +174,7 @@ const getMyDonations = async (userId) => {
   });
 };
 
-
-//  Charity's Received Donations
+// Charity's Received Donations
 const getCharityDonations = async (userId) => {
   const charity = await Charity.findOne({ where: { user_id: userId } });
   if (!charity) {
@@ -169,10 +190,52 @@ const getCharityDonations = async (userId) => {
   return { charity_name: charity.name, totalRaised, donations };
 };
 
+// Download / Generate PDF Receipt
+const getReceiptFile = async (donationId, user) => {
+  const donation = await Donation.findByPk(donationId, {
+    include: [
+      { model: Charity, as: "charity" },
+      { model: Project, as: "project" },
+    ],
+  });
+
+  if (!donation) {
+    return { error: "Donation not found", status: 404 };
+  }
+
+  if (donation.user_id !== user.id && user.role !== "admin") {
+    return { error: "You are not authorized to download this receipt", status: 403 };
+  }
+
+  if (donation.payment_status !== "success") {
+    return { error: "Receipt is only available for successful donations", status: 400 };
+  }
+
+  // Generate on demand if PDF is missing on disk
+  if (!donation.receipt_path || !fs.existsSync(donation.receipt_path)) {
+    if (!donation.receipt_number) {
+      await donation.update({
+        receipt_number: `REC-${new Date().getFullYear()}-${donation.id}`,
+      });
+    }
+    const { filePath } = await generateDonationReceipt({
+      donation,
+      charity: donation.charity,
+      project: donation.project,
+    });
+    await donation.update({ receipt_path: filePath });
+  }
+
+  return {
+    filePath: donation.receipt_path,
+    fileName: `${donation.receipt_number}.pdf`,
+  };
+};
 
 module.exports = {
   initiateDonation,
   verifyDonation,
   getMyDonations,
   getCharityDonations,
+  getReceiptFile,
 };
