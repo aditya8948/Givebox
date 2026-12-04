@@ -2,29 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>GiveBox - Home</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GiveBox - Charities</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header id="appHeader"></header>
 
-  <div id="notice" class="notice"></div>
-
-  <div class="box">
-    <h3>Approved Charities</h3>
-
-    <form class="search-bar" onsubmit="event.preventDefault(); loadCharities();">
-      <input id="searchText" class="wide" placeholder="Search charity or mission..." />
-      <input id="searchCategory" placeholder="Category (e.g. Education)" />
-      <input id="searchCity" placeholder="City (e.g. Mumbai)" />
-      <button type="submit">Search</button>
-      <button type="button" class="btn-light" onclick="clearFilters()">Reset</button>
-    </form>
-
-    <div id="charitiesList">
-      <p class="muted">Loading...</p>
+  <main class="container">
+    <div class="page-head">
+      <h1>Explore Verified Charities</h1>
+      <p>Search trusted organizations by cause or location and contribute directly.</p>
     </div>
-  </div>
+
+    <div id="notice" class="notice"></div>
+
+    <div class="box">
+      <form class="search-bar" onsubmit="event.preventDefault(); loadCharities();">
+        <input id="searchText" class="wide" placeholder="Search charity name or mission..." />
+        <input id="searchCategory" placeholder="Category (e.g. Education)" />
+        <input id="searchCity" placeholder="City (e.g. Noida)" />
+        <button type="submit">Search</button>
+        <button type="button" class="btn-light" onclick="clearFilters()">Reset</button>
+      </form>
+    </div>
+
+    <div id="charitiesList" class="grid-cards">
+      <p class="muted">Loading charities...</p>
+    </div>
+  </main>
 
   <script src="/app.js"></script>
   <script>
@@ -52,20 +58,25 @@
         const list = document.getElementById('charitiesList');
 
         if (!data.charities.length) {
-          list.innerHTML = '<p class="muted">No approved charities found.</p>';
+          list.innerHTML = '<div class="box" style="grid-column: 1 / -1;"><p class="muted" style="margin:0;">No approved charities matched your search.</p></div>';
           return;
         }
 
         list.innerHTML = data.charities.map((ch) => `
-          <div class="charity-item">
+          <div class="charity-card">
             <div>
-              <strong>${esc(ch.name)}</strong>
-              <div class="charity-meta">${esc(ch.category)} &middot; ${esc(ch.city)}, ${esc(ch.state)}</div>
-              <p class="charity-mission">${esc(ch.mission)}</p>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="tag tag-teal">${esc(ch.category)}</span>
+                <span class="muted">${esc(ch.city)}, ${esc(ch.state)}</span>
+              </div>
+              <h3>${esc(ch.name)}</h3>
+              <p>${esc(ch.mission)}</p>
             </div>
-            <a href="/donate.html?charity_id=${ch.id}">
-              <button type="button">Donate</button>
-            </a>
+            <div>
+              <a href="/donate.html?charity_id=${ch.id}">
+                <button type="button" style="width:100%;">View &amp; Donate</button>
+              </a>
+            </div>
           </div>
         `).join('');
       } catch (err) {

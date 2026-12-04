@@ -4,10 +4,10 @@ const fs = require("fs");
 const { generateDonationReceipt } = require("../utils/receiptGenerator");
 const { sendDonationConfirmationEmail } = require("../utils/emailService");
 
-
 const CASHFREE_APP_ID = process.env.CASHFREE_APP_ID;
 const CASHFREE_SECRET_KEY = process.env.CASHFREE_SECRET_KEY;
-const CASHFREE_API_URL = process.env.CASHFREE_API_URL; 
+const CASHFREE_API_URL = process.env.CASHFREE_API_URL;
+const APP_URL = process.env.APP_URL || "http://localhost:5000";
 
 const cashfreeHeaders = {
   "Content-Type": "application/json",
@@ -16,9 +16,7 @@ const cashfreeHeaders = {
   "x-api-version": "2023-08-01",
 };
 
-
-// create cashfree order and pendinf donation
-
+// Create Cashfree order and pending donation
 const initiateDonation = async (user, { charity_id, project_id, amount, phone }) => {
   if (!charity_id || !amount || Number(amount) <= 0) {
     return { error: "Valid charity_id and amount are required", status: 400 };
@@ -32,9 +30,11 @@ const initiateDonation = async (user, { charity_id, project_id, amount, phone })
   }
 
   if (project_id) {
-    const project = await Project.findOne({ where: { id: project_id, charity_id } });
+    const project = await Project.findOne({
+      where: { id: project_id, charity_id, status: "active" },
+    });
     if (!project) {
-      return { error: "Project not found for this charity", status: 404 };
+      return { error: "Active project not found for this charity", status: 404 };
     }
   }
 
@@ -53,7 +53,7 @@ const initiateDonation = async (user, { charity_id, project_id, amount, phone })
         customer_phone: phone || "9999999999",
       },
       order_meta: {
-        return_url: "http://localhost:5000/donate.html?order_id={order_id}",
+        return_url: `${APP_URL}/donate.html?order_id={order_id}`,
       },
     },
     { headers: cashfreeHeaders }
@@ -76,27 +76,27 @@ const initiateDonation = async (user, { charity_id, project_id, amount, phone })
   };
 };
 
-
-// verify payment with ashfree and update dontion
-
+// Verify payment with Cashfree and update donation transactionally
 const verifyDonation = async (userId, orderId) => {
-  const donation = await Donation.findOne({ where: { order_id: orderId, user_id: userId } });
-  if (!donation) {
+  const existing = await Donation.findOne({ where: { order_id: orderId, user_id: userId } });
+  if (!existing) {
     return { error: "Order not found", status: 404 };
   }
 
-  if (donation.payment_status === "success") {
-    return { success: true, message: "Already verified", donation };
+  if (existing.payment_status === "success") {
+    return { success: true, message: "Already verified", donation: existing };
   }
 
   const response = await axios.get(`${CASHFREE_API_URL}/${orderId}`, {
     headers: cashfreeHeaders,
   });
 
-  let isPaid = response.data.order_status === "PAID";
+  const orderStatus = response.data.order_status;
+  let isPaid = orderStatus === "PAID";
+  let hasFailedPayment = false;
   let paymentId = null;
 
-  if (isPaid || !isPaid) {
+  if (orderStatus === "PAID" || orderStatus === "ACTIVE") {
     try {
       const paymentsRes = await axios.get(`${CASHFREE_API_URL}/${orderId}/payments`, {
         headers: cashfreeHeaders,
@@ -106,6 +106,8 @@ const verifyDonation = async (userId, orderId) => {
         if (successPayment) {
           isPaid = true;
           paymentId = String(successPayment.cf_payment_id);
+        } else {
+          hasFailedPayment = paymentsRes.data.some((p) => p.payment_status === "FAILED");
         }
       }
     } catch (err) {
@@ -113,11 +115,24 @@ const verifyDonation = async (userId, orderId) => {
     }
   }
 
-    if (isPaid) {
-    const receiptNumber = `REC-${new Date().getFullYear()}-${donation.id}`;
+  // Lock row inside transaction so concurrent verify calls cannot double-credit
+  const txResult = await sequelize.transaction(async (t) => {
+    const donation = await Donation.findOne({
+      where: { order_id: orderId, user_id: userId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
 
-    // 1. DB Transaction ONLY updates donation + project raised_amount
-    await sequelize.transaction(async (t) => {
+    if (!donation) {
+      return { notFound: true };
+    }
+
+    if (donation.payment_status === "success") {
+      return { alreadyVerified: true, donation };
+    }
+
+    if (isPaid) {
+      const receiptNumber = `REC-${new Date().getFullYear()}-${donation.id}`;
       await donation.update(
         {
           payment_status: "success",
@@ -134,32 +149,52 @@ const verifyDonation = async (userId, orderId) => {
           transaction: t,
         });
       }
-    }); // <-- Transaction closes and commits HERE!
 
-    // 2. AFTER transaction commits: generate PDF & save receipt_path
-    const charity = await Charity.findByPk(donation.charity_id);
-    const project = donation.project_id ? await Project.findByPk(donation.project_id) : null;
-
-    const { filePath, fileName } = await generateDonationReceipt({ donation, charity, project });
-    await donation.update({ receipt_path: filePath });
-
-    // 3. Send confirmation email (won't fail the payment if email fails)
-    try {
-      await sendDonationConfirmationEmail({
-        donation,
-        charity,
-        receiptPath: filePath,
-        receiptFileName: fileName,
-      });
-    } catch (emailErr) {
-      console.error("Failed to send confirmation email:", emailErr.message);
+      return { paid: true, donation };
     }
 
-    return { success: true, message: "Donation successful", donation };
-  } else {
-    await donation.update({ payment_status: "failed" });
+    if (orderStatus === "EXPIRED" || orderStatus === "TERMINATED" || hasFailedPayment) {
+      await donation.update({ payment_status: "failed" }, { transaction: t });
+      return { failed: true, donation };
+    }
+
+    return { pending: true, donation };
+  });
+
+  if (txResult.notFound) {
+    return { error: "Order not found", status: 404 };
+  }
+  if (txResult.alreadyVerified) {
+    return { success: true, message: "Already verified", donation: txResult.donation };
+  }
+  if (txResult.failed) {
     return { success: false, message: "Donation payment failed" };
   }
+  if (txResult.pending) {
+    return { success: false, message: "Payment not completed yet" };
+  }
+
+  const donation = txResult.donation;
+
+  // Generate PDF Receipt & Send Confirmation Email after DB commit
+  const charity = await Charity.findByPk(donation.charity_id);
+  const project = donation.project_id ? await Project.findByPk(donation.project_id) : null;
+
+  const { filePath, fileName } = await generateDonationReceipt({ donation, charity, project });
+  await donation.update({ receipt_path: filePath });
+
+  try {
+    await sendDonationConfirmationEmail({
+      donation,
+      charity,
+      receiptPath: filePath,
+      receiptFileName: fileName,
+    });
+  } catch (emailErr) {
+    console.error("Failed to send confirmation email:", emailErr.message);
+  }
+
+  return { success: true, message: "Donation successful", donation };
 };
 
 // Donor's Past Donations
@@ -183,6 +218,7 @@ const getCharityDonations = async (userId) => {
 
   const donations = await Donation.findAll({
     where: { charity_id: charity.id, payment_status: "success" },
+    include: [{ model: Project, as: "project", attributes: ["id", "title"] }],
     order: [["createdAt", "DESC"]],
   });
 
@@ -211,7 +247,6 @@ const getReceiptFile = async (donationId, user) => {
     return { error: "Receipt is only available for successful donations", status: 400 };
   }
 
-  // Generate on demand if PDF is missing on disk
   if (!donation.receipt_path || !fs.existsSync(donation.receipt_path)) {
     if (!donation.receipt_number) {
       await donation.update({

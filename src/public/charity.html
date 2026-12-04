@@ -2,135 +2,153 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GiveBox - Charity &amp; Projects</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header id="appHeader"></header>
 
-  <div id="notice" class="notice"></div>
-
-  <!-- Public Active Projects -->
-  <div class="box">
-    <h3>Active Projects</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Project</th>
-          <th>Charity</th>
-          <th>Description</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="publicProjectsBody">
-        <tr><td colspan="4">Loading...</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <!-- Charity Owner Section -->
-  <div id="charityManageArea" style="display:none;">
-    <div class="box" id="registerCharityBox" style="display:none;">
-      <h3>Register Your Charity Profile</h3>
-      <form onsubmit="registerCharity(event)">
-        <div class="row">
-          <div class="col">
-            <label>Charity Name</label>
-            <input id="cName" required />
-            <label>Category</label>
-            <input id="cCat" placeholder="Education, Health, etc." required />
-            <label>Registration Number</label>
-            <input id="cReg" required />
-            <label>Mission</label>
-            <input id="cMission" required />
-            <label>Vision (optional)</label>
-            <input id="cVision" />
-          </div>
-          <div class="col">
-            <label>Description</label>
-            <textarea id="cDesc" rows="3" required></textarea>
-            <label>City</label>
-            <input id="cCity" required />
-            <label>State</label>
-            <input id="cState" required />
-            <label>Postal Code</label>
-            <input id="cPin" required />
-          </div>
-        </div>
-        <button type="submit">Submit Charity Profile</button>
-      </form>
+  <main class="container">
+    <div class="page-head">
+      <h1>Charity &amp; Projects</h1>
+      <p>Browse active fundraising projects or manage your own organization campaigns.</p>
     </div>
 
-    <div id="charityOwnerContent" style="display:none;">
-      <div class="box">
-        <h3>My Charity Profile</h3>
-        <p id="myCharitySummary"></p>
-      </div>
+    <div id="notice" class="notice"></div>
 
-      <div class="row">
-        <div class="col box">
-          <h3>Create New Project</h3>
-          <form onsubmit="createProject(event)">
-            <label>Title</label>
-            <input id="pTitle" required />
-            <label>Description</label>
-            <textarea id="pDesc" rows="3" required></textarea>
-            <label>Target Amount (INR)</label>
-            <input id="pTarget" type="number" min="1" required />
-            <button type="submit">Create Project</button>
-          </form>
-        </div>
-
-        <div class="col box">
-          <h3>Post Impact Update</h3>
-          <form onsubmit="postImpactUpdate(event)">
-            <label>Project (Optional)</label>
-            <select id="uProject">
-              <option value="">General Update</option>
-            </select>
-            <label>Update Title</label>
-            <input id="uTitle" required />
-            <label>Content</label>
-            <textarea id="uContent" rows="3" required></textarea>
-            <label>Funds Utilized (INR, optional)</label>
-            <input id="uFunds" type="number" min="0" />
-            <button type="submit">Post Update</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="box">
-        <h3>My Charity Projects</h3>
+    <!-- Public Active Projects -->
+    <div class="box">
+      <h3>Active Projects</h3>
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Title</th>
-              <th>Raised / Target</th>
-              <th>Status</th>
+              <th>Project</th>
+              <th>Charity</th>
+              <th>Description</th>
               <th>Action</th>
             </tr>
           </thead>
-          <tbody id="myProjectsBody"></tbody>
-        </table>
-      </div>
-
-      <div class="box">
-        <h3>Donations Received (<span id="totalRaisedText">INR 0</span>)</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Donor</th>
-              <th>Email</th>
-              <th>Amount</th>
-              <th>Receipt</th>
-            </tr>
-          </thead>
-          <tbody id="charityDonationsBody"></tbody>
+          <tbody id="publicProjectsBody">
+            <tr><td colspan="4" class="muted">Loading...</td></tr>
+          </tbody>
         </table>
       </div>
     </div>
-  </div>
+
+    <!-- Charity Owner Section -->
+    <div id="charityManageArea" style="display:none;">
+      <div class="box" id="registerCharityBox" style="display:none;">
+        <h3>Complete Charity Profile</h3>
+        <form onsubmit="registerCharity(event)">
+          <div class="row">
+            <div class="col">
+              <label>Charity Name</label>
+              <input id="cName" required />
+              <label>Category</label>
+              <input id="cCat" placeholder="Education, Health, etc." required />
+              <label>Registration Number</label>
+              <input id="cReg" required />
+              <label>Mission</label>
+              <input id="cMission" required />
+              <label>Vision (optional)</label>
+              <input id="cVision" />
+            </div>
+            <div class="col">
+              <label>Description</label>
+              <textarea id="cDesc" rows="3" required></textarea>
+              <label>City</label>
+              <input id="cCity" required />
+              <label>State</label>
+              <input id="cState" required />
+              <label>Postal Code</label>
+              <input id="cPin" required />
+            </div>
+          </div>
+          <button type="submit">Submit Charity Profile</button>
+        </form>
+      </div>
+
+      <div id="charityOwnerContent" style="display:none;">
+        <div class="box">
+          <h3>My Charity Profile</h3>
+          <div id="myCharitySummary"></div>
+        </div>
+
+        <div class="row">
+          <div class="col box">
+            <h3>Create New Project</h3>
+            <form onsubmit="createProject(event)">
+              <label>Title</label>
+              <input id="pTitle" required />
+              <label>Description</label>
+              <textarea id="pDesc" rows="3" required></textarea>
+              <label>Target Amount (INR)</label>
+              <input id="pTarget" type="number" min="1" required />
+              <button type="submit">Create Project</button>
+            </form>
+          </div>
+
+          <div class="col box">
+            <h3>Post Impact Update</h3>
+            <form onsubmit="postImpactUpdate(event)">
+              <label>Project (Optional)</label>
+              <select id="uProject">
+                <option value="">General Update</option>
+              </select>
+              <label>Update Title</label>
+              <input id="uTitle" required />
+              <label>Content</label>
+              <textarea id="uContent" rows="3" required></textarea>
+              <label>Funds Utilized (INR, optional)</label>
+              <input id="uFunds" type="number" min="0" />
+              <button type="submit">Post Update &amp; Notify Donors</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>My Charity Projects</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Progress</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="myProjectsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="box">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Donations Received</h3>
+            <span class="tag tag-teal" id="totalRaisedText">INR 0</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Donor</th>
+                  <th>Email</th>
+                  <th>Project</th>
+                  <th>Amount</th>
+                  <th>Receipt</th>
+                </tr>
+              </thead>
+              <tbody id="charityDonationsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
 
   <script src="/app.js"></script>
   <script>
@@ -142,15 +160,19 @@
         const data = await apiFetch('/projects');
         const tbody = document.getElementById('publicProjectsBody');
         if (!data.projects.length) {
-          tbody.innerHTML = '<tr><td colspan="4">No active projects yet.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="4" class="muted">No active projects yet.</td></tr>';
           return;
         }
         tbody.innerHTML = data.projects.map((p) => `
           <tr>
             <td><strong>${esc(p.title)}</strong></td>
-            <td>${esc(p.charity?.name || '-')} (${esc(p.charity?.city || '')})</td>
+            <td>${esc(p.charity?.name || '-')} <span class="muted">(${esc(p.charity?.city || '')})</span></td>
             <td>${esc(p.description)}</td>
-            <td><a href="/donate.html?charity_id=${p.charity_id}&project_id=${p.id}">Donate</a></td>
+            <td>
+              <a href="/donate.html?charity_id=${p.charity_id}&project_id=${p.id}">
+                <button type="button" class="btn-sm">Donate</button>
+              </a>
+            </td>
           </tr>
         `).join('');
       } catch (err) {
@@ -171,10 +193,14 @@
         document.getElementById('registerCharityBox').style.display = 'none';
         document.getElementById('charityOwnerContent').style.display = 'block';
         document.getElementById('myCharitySummary').innerHTML = `
-          <strong>${esc(ch.name)}</strong> (${esc(ch.category)}) — ${esc(ch.city)}, ${esc(ch.state)}<br/>
-          Verification Status: <strong>${esc(ch.verification_status)}</strong>
-          ${ch.verification_status === 'pending' ? '<br/><span class="muted">Waiting for admin approval before creating projects or posting updates.</span>' : ''}
-          ${ch.rejection_reason ? `<br/>Reason: ${esc(ch.rejection_reason)}` : ''}
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+              <strong>${esc(ch.name)}</strong> (${esc(ch.category)}) &mdash; ${esc(ch.city)}, ${esc(ch.state)}
+            </div>
+            <span class="${statusTagClass(ch.verification_status)}">${esc(ch.verification_status)}</span>
+          </div>
+          ${ch.verification_status === 'pending' ? '<p class="muted" style="margin:8px 0 0;">Waiting for admin approval before creating projects or posting updates.</p>' : ''}
+          ${ch.rejection_reason ? `<p class="muted" style="margin:8px 0 0; color:var(--danger);">Reason: ${esc(ch.rejection_reason)}</p>` : ''}
         `;
 
         const select = document.getElementById('uProject');
@@ -182,19 +208,25 @@
         const myProjectsBody = document.getElementById('myProjectsBody');
 
         if (!ch.projects?.length) {
-          myProjectsBody.innerHTML = '<tr><td colspan="4">No projects created yet.</td></tr>';
+          myProjectsBody.innerHTML = '<tr><td colspan="4" class="muted">No projects created yet.</td></tr>';
         } else {
           myProjectsBody.innerHTML = ch.projects.map((p) => {
             select.innerHTML += `<option value="${p.id}">${esc(p.title)}</option>`;
+            const target = Number(p.target_amount) || 1;
+            const raised = Number(p.raised_amount) || 0;
+            const pct = Math.min(100, Math.round((raised / target) * 100));
             return `
               <tr>
-                <td>${esc(p.title)}</td>
-                <td>INR ${esc(p.raised_amount)} / ${esc(p.target_amount)}</td>
-                <td>${esc(p.status)}</td>
+                <td><strong>${esc(p.title)}</strong></td>
+                <td style="min-width:180px;">
+                  <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                  <span class="muted">${formatINR(raised)} / ${formatINR(target)}</span>
+                </td>
+                <td><span class="${statusTagClass(p.status)}">${esc(p.status)}</span></td>
                 <td>
                   ${p.status === 'active'
-                    ? `<button class="btn-light" onclick="completeProject(${p.id})">Mark Completed</button>`
-                    : 'Completed'}
+                    ? `<button class="btn-light btn-sm" onclick="completeProject(${p.id})">Mark Completed</button>`
+                    : '<span class="muted">Done</span>'}
                 </td>
               </tr>
             `;
@@ -202,7 +234,7 @@
         }
 
         const donData = await apiFetch('/donations/charity');
-        document.getElementById('totalRaisedText').textContent = `INR ${donData.totalRaised}`;
+        document.getElementById('totalRaisedText').textContent = formatINR(donData.totalRaised);
         const donBody = document.getElementById('charityDonationsBody');
         donBody.innerHTML = donData.donations.length
           ? donData.donations.map((d) => `
@@ -210,11 +242,12 @@
                 <td>${new Date(d.createdAt).toLocaleDateString()}</td>
                 <td>${esc(d.donor_name)}</td>
                 <td>${esc(d.donor_email)}</td>
-                <td>INR ${esc(d.amount)}</td>
+                <td>${esc(d.project?.title || 'General Fund')}</td>
+                <td><strong>${formatINR(d.amount)}</strong></td>
                 <td>${esc(d.receipt_number || '-')}</td>
               </tr>
             `).join('')
-          : '<tr><td colspan="5">No successful donations received yet.</td></tr>';
+          : '<tr><td colspan="6" class="muted">No successful donations received yet.</td></tr>';
       } catch (err) {
         if (err.message.toLowerCase().includes('no charity profile')) {
           document.getElementById('registerCharityBox').style.display = 'block';

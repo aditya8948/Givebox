@@ -49,6 +49,17 @@ function esc(value) {
   }[ch]));
 }
 
+function statusTagClass(status) {
+  if (status === 'approved' || status === 'success' || status === 'completed') return 'tag tag-green';
+  if (status === 'pending' || status === 'active') return 'tag tag-amber';
+  if (status === 'rejected' || status === 'failed') return 'tag tag-red';
+  return 'tag';
+}
+
+function formatINR(amount) {
+  return `INR ${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
 async function apiFetch(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && !headers['Content-Type']) {
@@ -76,25 +87,37 @@ async function apiFetch(path, options = {}) {
 function renderHeader() {
   const header = document.getElementById('appHeader');
   if (!header) return;
-  const user = getUser();
+  header.className = 'topbar';
 
-  let adminLink = '';
-  if (user && user.role === 'admin') {
-    adminLink = '<a href="/admin.html">Admin</a>';
-  }
+  const user = getUser();
+  const current = window.location.pathname;
+  const active = (p) => (current === p ? 'active' : '');
+
+  const adminLink = user && user.role === 'admin'
+    ? `<a href="/admin.html" class="${active('/admin.html')}">Admin</a>`
+    : '';
 
   header.innerHTML = `
-    <nav>
-      <strong>GiveBox</strong> &nbsp;
-      <a href="/home.html">Home</a>
-      <a href="/charity.html">Charity &amp; Projects</a>
-      <a href="/profile.html">Profile</a>
-      ${adminLink}
-    </nav>
-    <div>
-      ${user
-        ? `<span class="muted">${esc(user.full_name)} (${esc(user.role)})</span> &nbsp; <button class="btn-light" onclick="logout()">Logout</button>`
-        : '<a href="/index.html">Login / Register</a>'}
+    <div class="topbar-inner">
+      <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
+        <a href="/home.html" class="brand">
+          <span class="brand-mark">G</span>
+          <span>GiveBox</span>
+        </a>
+        <nav>
+          <a href="/home.html" class="${active('/home.html')}">Charities</a>
+          <a href="/charity.html" class="${active('/charity.html')}">Charity &amp; Projects</a>
+          <a href="/profile.html" class="${active('/profile.html')}">Profile</a>
+          ${adminLink}
+        </nav>
+      </div>
+      <div class="nav-right">
+        ${user
+          ? `<span class="muted">${esc(user.full_name)}</span>
+             <span class="tag tag-teal">${esc(user.role)}</span>
+             <button class="btn-light btn-sm" onclick="logout()">Logout</button>`
+          : '<a href="/index.html">Login</a>'}
+      </div>
     </div>
   `;
 }

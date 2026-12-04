@@ -2,47 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GiveBox - Profile</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header id="appHeader"></header>
 
-  <div id="notice" class="notice"></div>
+  <main class="container">
+    <div class="page-head">
+      <h1>My Profile &amp; Donations</h1>
+      <p>Manage your account details, review past contributions, and download receipts.</p>
+    </div>
 
-  <div class="box">
-    <h3>My Profile</h3>
-    <div class="row">
-      <div class="col">
-        <label>Full Name</label>
-        <input id="profileName" type="text" />
+    <div id="notice" class="notice"></div>
+
+    <div class="box">
+      <h3>Account Details</h3>
+      <div class="row">
+        <div class="col">
+          <label>Full Name</label>
+          <input id="profileName" type="text" />
+        </div>
+        <div class="col">
+          <label>Email</label>
+          <input id="profileEmail" type="text" disabled />
+        </div>
       </div>
-      <div class="col">
-        <label>Email</label>
-        <input id="profileEmail" type="text" disabled />
+      <button onclick="updateProfile()">Save Changes</button>
+    </div>
+
+    <div class="box">
+      <h3>My Donation History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Charity</th>
+              <th>Project</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Receipt</th>
+            </tr>
+          </thead>
+          <tbody id="donationsBody">
+            <tr><td colspan="6" class="muted">Loading...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
-    <button onclick="updateProfile()">Update Name</button>
-  </div>
-
-  <div class="box">
-    <h3>My Donations</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Charity</th>
-          <th>Project</th>
-          <th>Amount</th>
-          <th>Status</th>
-          <th>Receipt</th>
-        </tr>
-      </thead>
-      <tbody id="donationsBody">
-        <tr><td colspan="6">Loading...</td></tr>
-      </tbody>
-    </table>
-  </div>
+  </main>
 
   <script src="/app.js"></script>
   <script>
@@ -81,20 +91,20 @@
         const data = await apiFetch('/donations/my-donations');
         const tbody = document.getElementById('donationsBody');
         if (!data.donations.length) {
-          tbody.innerHTML = '<tr><td colspan="6">No donations yet.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="muted">No donations yet.</td></tr>';
           return;
         }
         tbody.innerHTML = data.donations.map((d) => `
           <tr>
             <td>${new Date(d.createdAt).toLocaleDateString()}</td>
-            <td>${esc(d.charity?.name || '-')}</td>
+            <td><strong>${esc(d.charity?.name || '-')}</strong></td>
             <td>${esc(d.project?.title || 'General Fund')}</td>
-            <td>INR ${esc(d.amount)}</td>
-            <td>${esc(d.payment_status)}</td>
+            <td><strong>${formatINR(d.amount)}</strong></td>
+            <td><span class="${statusTagClass(d.payment_status)}">${esc(d.payment_status)}</span></td>
             <td>
               ${d.payment_status === 'success'
-                ? `<button onclick="downloadReceipt(${d.id}, '${esc(d.receipt_number || 'receipt')}.pdf')">Download PDF</button>`
-                : '-'}
+                ? `<button class="btn-sm" onclick="downloadReceipt(${d.id}, '${esc(d.receipt_number || 'receipt')}.pdf')">Download PDF</button>`
+                : '<span class="muted">-</span>'}
             </td>
           </tr>
         `).join('');

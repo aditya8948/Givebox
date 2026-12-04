@@ -121,14 +121,14 @@ exports.register = async (req, res) => {
 
 exports.login = async(req, res)=>{
     try {
-        const {email, password} = req.body;
+        const {email, password} = req.body || {};
         if (!email || !password) {
             return res.status(400).json({ error: 'Email and password are required.' });
         }
         
         const user = await User.findOne({where: {email}});
         if(!user){
-            return res.status(401).json({error: 'invalid email'});
+            return res.status(401).json({error: 'Invalid email or password.'});
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
@@ -169,7 +169,7 @@ exports.getProfile = async (req, res)=>{
 
 exports.updateProfile = async(req, res)=>{
     try {
-        const {full_name} = req.body;
+        const {full_name} = req.body || {};
         const user = await User.findByPk(req.user.id);
 
         if(full_name){

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GiveBox - Donate</title>
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
@@ -9,39 +10,52 @@
 <body>
   <header id="appHeader"></header>
 
-  <div id="notice" class="notice"></div>
+  <main class="container">
+    <div id="notice" class="notice"></div>
 
-  <div class="box" id="charityBox">Loading charity details...</div>
+    <div class="donate-layout">
+      <div>
+        <div class="box" id="charityBox">Loading charity details...</div>
 
-  <div class="box">
-    <h3 id="donateHeading">Donate to This Charity</h3>
-    <form onsubmit="startDonation(event)">
-      <div id="projectFieldWrap">
-        <label>Project</label>
-        <p id="fixedProjectName" style="display: none; margin: 4px 0 12px; font-weight: 600;"></p>
-        <select id="projectSelect" style="display: none;"></select>
+        <div class="box">
+          <h3>Projects</h3>
+          <div id="projectsList" class="muted">Loading...</div>
+        </div>
+
+        <div class="box">
+          <h3>Impact Updates</h3>
+          <div id="updatesList" class="muted">Loading...</div>
+        </div>
       </div>
 
-      <label>Amount (INR)</label>
-      <input id="amount" type="number" min="1" value="500" required />
+      <div class="box sticky-box">
+        <h3 id="donateHeading">Make a Donation</h3>
+        <form onsubmit="startDonation(event)">
+          <div id="projectFieldWrap">
+            <label>Project</label>
+            <p id="fixedProjectName" style="display: none; margin: 4px 0 12px; font-weight: 600;"></p>
+            <select id="projectSelect" style="display: none;"></select>
+          </div>
 
-      <label>Phone Number</label>
-      <input id="phone" type="text" value="9999999999" required />
+          <label>Quick Amount</label>
+          <div class="amount-chips">
+            <button type="button" class="btn-light" onclick="setAmount(500)">INR 500</button>
+            <button type="button" class="btn-light" onclick="setAmount(1000)">INR 1,000</button>
+            <button type="button" class="btn-light" onclick="setAmount(2500)">INR 2,500</button>
+            <button type="button" class="btn-light" onclick="setAmount(5000)">INR 5,000</button>
+          </div>
 
-      <button type="submit">Proceed to Cashfree Payment</button>
-    </form>
-  </div>
+          <label>Amount (INR)</label>
+          <input id="amount" type="number" min="1" value="500" required />
 
-  <div class="row">
-    <div class="col box">
-      <h3>Projects</h3>
-      <div id="projectsList">Loading...</div>
+          <label>Phone Number</label>
+          <input id="phone" type="text" value="9999999999" required />
+
+          <button type="submit" style="width:100%; margin-top:4px;">Proceed to Payment</button>
+        </form>
+      </div>
     </div>
-    <div class="col box">
-      <h3>Impact Updates</h3>
-      <div id="updatesList">Loading...</div>
-    </div>
-  </div>
+  </main>
 
   <script src="/app.js"></script>
   <script>
@@ -57,6 +71,10 @@
     const cashfree = Cashfree({ mode: 'sandbox' });
     let fixedProjectId = preselectedProjectId ? Number(preselectedProjectId) : null;
 
+    function setAmount(val) {
+      document.getElementById('amount').value = val;
+    }
+
     async function verifyReturnedOrder() {
       if (!orderIdFromUrl) return;
       if (!getToken()) {
@@ -65,16 +83,40 @@
       }
 
       try {
-        showNotice('Verifying payment...');
+        showNotice('Verifying payment with Cashfree...');
         const data = await apiFetch('/donations/verify', {
           method: 'POST',
           body: JSON.stringify({ order_id: orderIdFromUrl })
         });
         if (data.success) {
-          showNotice(`${data.message}. Receipt: ${data.donation.receipt_number}`);
+          const noticeEl = document.getElementById('notice');
+          noticeEl.className = 'notice ok';
+          noticeEl.style.display = 'block';
+          noticeEl.innerHTML = `
+            ${esc(data.message)} &mdash; Receipt <strong>${esc(data.donation.receipt_number)}</strong>
+            <button class="btn-sm" style="margin-left:10px;" onclick="downloadReceipt(${data.donation.id}, '${esc(data.donation.receipt_number)}.pdf')">Download PDF Receipt</button>
+          `;
         } else {
-          showNotice(data.message || 'Payment failed', 'error');
+          showNotice(data.message || 'Payment not completed', 'error');
         }
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function downloadReceipt(id, fileName) {
+      try {
+        const res = await fetch(`${API}/donations/${id}/receipt`, {
+          headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (!res.ok) throw new Error('Could not download receipt');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
       } catch (err) {
         showNotice(err.message, 'error');
       }
@@ -91,11 +133,14 @@
         const ch = data.charity;
 
         document.getElementById('charityBox').innerHTML = `
-          <h2>${esc(ch.name)}</h2>
-          <p class="muted">${esc(ch.category)} | ${esc(ch.city)}, ${esc(ch.state)} | Reg: ${esc(ch.registration_number)}</p>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <span class="tag tag-teal">${esc(ch.category)}</span>
+            <span class="muted">${esc(ch.city)}, ${esc(ch.state)} &middot; Reg: ${esc(ch.registration_number)}</span>
+          </div>
+          <h2 style="margin-bottom:8px;">${esc(ch.name)}</h2>
           <p><strong>Mission:</strong> ${esc(ch.mission)}</p>
           ${ch.vision ? `<p><strong>Vision:</strong> ${esc(ch.vision)}</p>` : ''}
-          <p>${esc(ch.description)}</p>
+          <p style="margin-bottom:0;">${esc(ch.description)}</p>
         `;
 
         const select = document.getElementById('projectSelect');
@@ -105,21 +150,31 @@
         const activeProjects = projects.filter((p) => p.status === 'active');
 
         if (!projects.length) {
-          projectsList.innerHTML = '<p class="muted">No projects listed.</p>';
+          projectsList.innerHTML = '<p class="muted" style="margin:0;">No projects listed.</p>';
         } else {
-          projectsList.innerHTML = projects.map((p) => `
-            <div style="border-bottom:1px solid #eee; padding:8px 0;">
-              <strong>${esc(p.title)}</strong> (${esc(p.status)})<br/>
-              <span>${esc(p.description)}</span><br/>
-              <span class="muted">Raised: INR ${esc(p.raised_amount)} / ${esc(p.target_amount)}</span>
-              ${p.status === 'active'
-                ? ` &middot; <a href="/donate.html?charity_id=${ch.id}&project_id=${p.id}">Donate to this project</a>`
-                : ''}
-            </div>
-          `).join('');
+          projectsList.innerHTML = projects.map((p) => {
+            const target = Number(p.target_amount) || 1;
+            const raised = Number(p.raised_amount) || 0;
+            const pct = Math.min(100, Math.round((raised / target) * 100));
+            return `
+              <div class="list-item">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong>${esc(p.title)}</strong>
+                  <span class="${statusTagClass(p.status)}">${esc(p.status)}</span>
+                </div>
+                <p style="margin:6px 0;">${esc(p.description)}</p>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="muted">${formatINR(raised)} raised of ${formatINR(target)} (${pct}%)</span>
+                  ${p.status === 'active'
+                    ? `<a href="/donate.html?charity_id=${ch.id}&project_id=${p.id}" style="color:var(--accent); font-weight:600; text-decoration:none;">Donate to this project</a>`
+                    : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
         }
 
-        // Show exact project name when donating to a specific project, otherwise list active project names
         const matchedProject = preselectedProjectId
           ? projects.find((p) => String(p.id) === String(preselectedProjectId))
           : null;
@@ -146,13 +201,16 @@
 
         const updatesList = document.getElementById('updatesList');
         if (!ch.updates?.length) {
-          updatesList.innerHTML = '<p class="muted">No impact updates yet.</p>';
+          updatesList.innerHTML = '<p class="muted" style="margin:0;">No impact updates yet.</p>';
         } else {
           updatesList.innerHTML = ch.updates.map((u) => `
-            <div style="border-bottom:1px solid #eee; padding:8px 0;">
-              <strong>${esc(u.title)}</strong><br/>
-              <span>${esc(u.content)}</span>
-              ${u.funds_utilized ? `<br/><span class="muted">Funds Utilized: INR ${esc(u.funds_utilized)}</span>` : ''}
+            <div class="list-item">
+              <div style="display:flex; justify-content:space-between; gap:8px;">
+                <strong>${esc(u.title)}</strong>
+                <span class="muted">${new Date(u.createdAt).toLocaleDateString()}</span>
+              </div>
+              <p style="margin:6px 0;">${esc(u.content)}</p>
+              ${u.funds_utilized ? `<span class="tag tag-teal">Funds Utilized: ${formatINR(u.funds_utilized)}</span>` : ''}
             </div>
           `).join('');
         }

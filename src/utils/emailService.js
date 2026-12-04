@@ -65,8 +65,29 @@ const sendImpactUpdateEmail = async ({ email, donorName, charityName, update }) 
   });
 };
 
+// 3. Charity Approval / Rejection Notification Email
+const sendCharityStatusEmail = async ({ email, ownerName, charityName, status, reason }) => {
+  const isApproved = status === 'approved';
+  const html = `
+    <h2>Charity Verification Update: ${charityName}</h2>
+    <p>Hi ${ownerName},</p>
+    <p>Your charity registration has been <strong>${status.toUpperCase()}</strong> by the GiveBox admin team.</p>
+    ${isApproved
+      ? '<p>Your charity is now live for donors, and you can log in to create projects and post impact updates.</p>'
+      : `<p><strong>Reason:</strong> ${reason || 'Does not meet verification requirements.'}</p>`}
+    <p>— Team GiveBox</p>
+  `;
+
+  await sendEmail({
+    to: email,
+    subject: `Your Charity "${charityName}" Has Been ${isApproved ? 'Approved' : 'Rejected'}`,
+    html,
+  });
+};
+
 module.exports = {
   sendEmail,
   sendDonationConfirmationEmail,
   sendImpactUpdateEmail,
+  sendCharityStatusEmail,
 };

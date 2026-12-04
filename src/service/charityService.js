@@ -1,5 +1,6 @@
-const { Charity, Project, ImpactUpdate } = require('../models');
+const { Charity, Project, ImpactUpdate, User } = require('../models');
 const { Op } = require('sequelize');
+const { sendCharityStatusEmail } = require('../utils/emailService');
 
 class CharityService {
   // 1. Register a new charity profile
@@ -14,7 +15,13 @@ class CharityService {
       city,
       state,
       postal_code
-    } = charityData;
+    } = charityData || {};
+
+    if (!name || !category || !registration_number || !mission || !description || !city || !state || !postal_code) {
+      const error = new Error('Please provide all required charity fields.');
+      error.statusCode = 400;
+      throw error;
+    }
 
     const existingCharity = await Charity.findOne({ where: { user_id: userId } });
     if (existingCharity) {
@@ -36,7 +43,7 @@ class CharityService {
       category,
       registration_number,
       mission,
-      vision,
+      vision: vision || null,
       description,
       city,
       state,
@@ -52,6 +59,10 @@ class CharityService {
       include: [
         { model: Project, as: 'projects' },
         { model: ImpactUpdate, as: 'updates' }
+      ],
+      order: [
+        [{ model: Project, as: 'projects' }, 'createdAt', 'DESC'],
+        [{ model: ImpactUpdate, as: 'updates' }, 'createdAt', 'DESC']
       ]
     });
 
@@ -74,7 +85,7 @@ class CharityService {
       throw error;
     }
 
-    const { name, category, mission, vision, description, city, state, postal_code } = updateData;
+    const { name, category, mission, vision, description, city, state, postal_code } = updateData || {};
 
     return await charity.update({
       name: name || charity.name,
@@ -95,10 +106,10 @@ class CharityService {
     };
 
     if (category) {
-      whereConditions.category = category;
+      whereConditions.category = { [Op.like]: `%${category}%` };
     }
     if (city) {
-      whereConditions.city = city;
+      whereConditions.city = { [Op.like]: `%${city}%` };
     }
     if (search) {
       whereConditions[Op.or] = [
@@ -110,7 +121,8 @@ class CharityService {
 
     return await Charity.findAll({
       where: whereConditions,
-      attributes: ['id', 'name', 'category', 'mission', 'city', 'state', 'createdAt']
+      attributes: ['id', 'name', 'category', 'mission', 'city', 'state', 'createdAt'],
+      order: [['createdAt', 'DESC']]
     });
   }
 
@@ -124,6 +136,10 @@ class CharityService {
       include: [
         { model: Project, as: 'projects' },
         { model: ImpactUpdate, as: 'updates' }
+      ],
+      order: [
+        [{ model: Project, as: 'projects' }, 'createdAt', 'DESC'],
+        [{ model: ImpactUpdate, as: 'updates' }, 'createdAt', 'DESC']
       ]
     });
 
@@ -155,7 +171,24 @@ class CharityService {
     charity.verified_at = status === 'approved' ? new Date() : null;
     charity.rejection_reason = status === 'rejected' ? (rejectionReason || 'Does not meet requirements') : null;
 
-    return await charity.save();
+    await charity.save();
+
+    try {
+      const owner = await User.findByPk(charity.user_id, { attributes: ['full_name', 'email'] });
+      if (owner) {
+        await sendCharityStatusEmail({
+          email: owner.email,
+          ownerName: owner.full_name,
+          charityName: charity.name,
+          status,
+          reason: charity.rejection_reason
+        });
+      }
+    } catch (emailErr) {
+      console.error('Failed to send charity status email:', emailErr.message);
+    }
+
+    return charity;
   }
 }
 

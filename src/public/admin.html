@@ -2,51 +2,73 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GiveBox - Admin</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header id="appHeader"></header>
 
-  <div id="notice" class="notice"></div>
+  <main class="container">
+    <div class="page-head">
+      <h1>Admin Dashboard</h1>
+      <p>Verify charity registrations, monitor platform totals, and manage user accounts.</p>
+    </div>
 
-  <div class="box">
-    <h3>Platform Overview</h3>
-    <p id="statsLine">Loading...</p>
-  </div>
+    <div id="notice" class="notice"></div>
 
-  <div class="box">
-    <h3>Manage Charities</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Owner</th>
-          <th>Category</th>
-          <th>City</th>
-          <th>Status</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="charitiesBody"></tbody>
-    </table>
-  </div>
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-value" id="statUsers">-</div></div>
+      <div class="stat-card"><div class="stat-label">Pending Charities</div><div class="stat-value" id="statPending">-</div></div>
+      <div class="stat-card"><div class="stat-label">Approved Charities</div><div class="stat-value" id="statApproved">-</div></div>
+      <div class="stat-card"><div class="stat-label">Total Raised</div><div class="stat-value" id="statRaised">-</div></div>
+    </div>
 
-  <div class="box">
-    <h3>Manage Users</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Name</th>
-          <th>Email</th>
-          <th>Role</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="usersBody"></tbody>
-    </table>
-  </div>
+    <div class="box">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h3 style="margin:0;">Manage Charities</h3>
+        <select id="charityStatusFilter" onchange="loadAdmin()" style="width:auto; margin:0;">
+          <option value="">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Charity</th>
+              <th>Owner</th>
+              <th>Category</th>
+              <th>City</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="charitiesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>Manage Users</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
 
   <script src="/app.js"></script>
   <script>
@@ -62,37 +84,45 @@
 
     async function loadAdmin() {
       try {
+        const statusFilter = document.getElementById('charityStatusFilter').value;
+        const charityUrl = statusFilter ? `/admin/charities?status=${statusFilter}` : '/admin/charities';
+
         const [stats, charitiesData, usersData] = await Promise.all([
           apiFetch('/admin/stats'),
-          apiFetch('/admin/charities'),
+          apiFetch(charityUrl),
           apiFetch('/admin/users')
         ]);
 
-        document.getElementById('statsLine').textContent =
-          `Total Users: ${stats.totalUsers} | Pending Charities: ${stats.charities.pending} | Approved Charities: ${stats.charities.approved} | Total Donations: ${stats.donations.successfulCount} (INR ${stats.donations.totalAmountRaised})`;
+        document.getElementById('statUsers').textContent = stats.totalUsers;
+        document.getElementById('statPending').textContent = stats.charities.pending;
+        document.getElementById('statApproved').textContent = stats.charities.approved;
+        document.getElementById('statRaised').textContent = formatINR(stats.donations.totalAmountRaised);
 
-        document.getElementById('charitiesBody').innerHTML = charitiesData.charities.map((c) => `
-          <tr>
-            <td>${esc(c.name)}</td>
-            <td>${esc(c.owner?.full_name || '-')} (${esc(c.owner?.email || '')})</td>
-            <td>${esc(c.category)}</td>
-            <td>${esc(c.city)}</td>
-            <td>${esc(c.verification_status)}</td>
-            <td>
-              <button onclick="verifyCharity(${c.id}, 'approved')">Approve</button>
-              <button class="btn-danger" onclick="verifyCharity(${c.id}, 'rejected')">Reject</button>
-            </td>
-          </tr>
-        `).join('');
+        const cBody = document.getElementById('charitiesBody');
+        cBody.innerHTML = charitiesData.charities.length
+          ? charitiesData.charities.map((c) => `
+              <tr>
+                <td><strong>${esc(c.name)}</strong><br/><span class="muted">Reg: ${esc(c.registration_number)}</span></td>
+                <td>${esc(c.owner?.full_name || '-')}<br/><span class="muted">${esc(c.owner?.email || '')}</span></td>
+                <td>${esc(c.category)}</td>
+                <td>${esc(c.city)}</td>
+                <td><span class="${statusTagClass(c.verification_status)}">${esc(c.verification_status)}</span></td>
+                <td style="white-space:nowrap;">
+                  <button class="btn-sm" onclick="verifyCharity(${c.id}, 'approved')">Approve</button>
+                  <button class="btn-danger btn-sm" onclick="verifyCharity(${c.id}, 'rejected')">Reject</button>
+                </td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="6" class="muted">No charities found.</td></tr>';
 
         document.getElementById('usersBody').innerHTML = usersData.users.map((u) => `
           <tr>
             <td>${u.id}</td>
             <td>${esc(u.full_name)}</td>
             <td>${esc(u.email)}</td>
-            <td>${esc(u.role)}</td>
+            <td><span class="tag tag-teal">${esc(u.role)}</span></td>
             <td>
-              ${u.id === user.id ? '-' : `<button class="btn-danger" onclick="deleteUser(${u.id})">Delete</button>`}
+              ${u.id === user.id ? '<span class="muted">Current Admin</span>' : `<button class="btn-danger btn-sm" onclick="deleteUser(${u.id})">Delete</button>`}
             </td>
           </tr>
         `).join('');
@@ -102,10 +132,14 @@
     }
 
     async function verifyCharity(id, status) {
+      let rejection_reason = null;
+      if (status === 'rejected') {
+        rejection_reason = prompt('Enter rejection reason (optional):') || 'Does not meet requirements';
+      }
       try {
         const data = await apiFetch(`/admin/charities/${id}/verify`, {
           method: 'PATCH',
-          body: JSON.stringify({ status })
+          body: JSON.stringify({ status, rejection_reason })
         });
         showNotice(data.message);
         loadAdmin();
@@ -115,6 +149,7 @@
     }
 
     async function deleteUser(id) {
+      if (!confirm('Delete this user account?')) return;
       try {
         const data = await apiFetch(`/admin/users/${id}`, { method: 'DELETE' });
         showNotice(data.message);
