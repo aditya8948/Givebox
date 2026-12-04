@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GiveBox - Charity &amp; Projects</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header id="appHeader"></header>
+
+  <div id="notice" class="notice"></div>
+
+  <!-- Public Active Projects -->
+  <div class="box">
+    <h3>Active Projects</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Project</th>
+          <th>Charity</th>
+          <th>Description</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="publicProjectsBody">
+        <tr><td colspan="4">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Charity Owner Section -->
+  <div id="charityManageArea" style="display:none;">
+    <div class="box" id="registerCharityBox" style="display:none;">
+      <h3>Register Your Charity Profile</h3>
+      <form onsubmit="registerCharity(event)">
+        <div class="row">
+          <div class="col">
+            <label>Charity Name</label>
+            <input id="cName" required />
+            <label>Category</label>
+            <input id="cCat" placeholder="Education, Health, etc." required />
+            <label>Registration Number</label>
+            <input id="cReg" required />
+            <label>Mission</label>
+            <input id="cMission" required />
+            <label>Vision (optional)</label>
+            <input id="cVision" />
+          </div>
+          <div class="col">
+            <label>Description</label>
+            <textarea id="cDesc" rows="3" required></textarea>
+            <label>City</label>
+            <input id="cCity" required />
+            <label>State</label>
+            <input id="cState" required />
+            <label>Postal Code</label>
+            <input id="cPin" required />
+          </div>
+        </div>
+        <button type="submit">Submit Charity Profile</button>
+      </form>
+    </div>
+
+    <div id="charityOwnerContent" style="display:none;">
+      <div class="box">
+        <h3>My Charity Profile</h3>
+        <p id="myCharitySummary"></p>
+      </div>
+
+      <div class="row">
+        <div class="col box">
+          <h3>Create New Project</h3>
+          <form onsubmit="createProject(event)">
+            <label>Title</label>
+            <input id="pTitle" required />
+            <label>Description</label>
+            <textarea id="pDesc" rows="3" required></textarea>
+            <label>Target Amount (INR)</label>
+            <input id="pTarget" type="number" min="1" required />
+            <button type="submit">Create Project</button>
+          </form>
+        </div>
+
+        <div class="col box">
+          <h3>Post Impact Update</h3>
+          <form onsubmit="postImpactUpdate(event)">
+            <label>Project (Optional)</label>
+            <select id="uProject">
+              <option value="">General Update</option>
+            </select>
+            <label>Update Title</label>
+            <input id="uTitle" required />
+            <label>Content</label>
+            <textarea id="uContent" rows="3" required></textarea>
+            <label>Funds Utilized (INR, optional)</label>
+            <input id="uFunds" type="number" min="0" />
+            <button type="submit">Post Update</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>My Charity Projects</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Raised / Target</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="myProjectsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="box">
+        <h3>Donations Received (<span id="totalRaisedText">INR 0</span>)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Donor</th>
+              <th>Email</th>
+              <th>Amount</th>
+              <th>Receipt</th>
+            </tr>
+          </thead>
+          <tbody id="charityDonationsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    renderHeader();
+
+    async function loadPublicProjects() {
+      try {
+        const data = await apiFetch('/projects');
+        const tbody = document.getElementById('publicProjectsBody');
+        if (!data.projects.length) {
+          tbody.innerHTML = '<tr><td colspan="4">No active projects yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.projects.map((p) => `
+          <tr>
+            <td><strong>${esc(p.title)}</strong></td>
+            <td>${esc(p.charity?.name || '-')} (${esc(p.charity?.city || '')})</td>
+            <td>${esc(p.description)}</td>
+            <td><a href="/donate.html?charity_id=${p.charity_id}&project_id=${p.id}">Donate</a></td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function loadCharityDashboard() {
+      const user = getUser();
+      if (!user || user.role !== 'charity') return;
+
+      document.getElementById('charityManageArea').style.display = 'block';
+
+      try {
+        const data = await apiFetch('/charities/me/profile');
+        const ch = data.charity;
+
+        document.getElementById('registerCharityBox').style.display = 'none';
+        document.getElementById('charityOwnerContent').style.display = 'block';
+        document.getElementById('myCharitySummary').innerHTML = `
+          <strong>${esc(ch.name)}</strong> (${esc(ch.category)}) — ${esc(ch.city)}, ${esc(ch.state)}<br/>
+          Verification Status: <strong>${esc(ch.verification_status)}</strong>
+          ${ch.verification_status === 'pending' ? '<br/><span class="muted">Waiting for admin approval before creating projects or posting updates.</span>' : ''}
+          ${ch.rejection_reason ? `<br/>Reason: ${esc(ch.rejection_reason)}` : ''}
+        `;
+
+        const select = document.getElementById('uProject');
+        select.innerHTML = '<option value="">General Update</option>';
+        const myProjectsBody = document.getElementById('myProjectsBody');
+
+        if (!ch.projects?.length) {
+          myProjectsBody.innerHTML = '<tr><td colspan="4">No projects created yet.</td></tr>';
+        } else {
+          myProjectsBody.innerHTML = ch.projects.map((p) => {
+            select.innerHTML += `<option value="${p.id}">${esc(p.title)}</option>`;
+            return `
+              <tr>
+                <td>${esc(p.title)}</td>
+                <td>INR ${esc(p.raised_amount)} / ${esc(p.target_amount)}</td>
+                <td>${esc(p.status)}</td>
+                <td>
+                  ${p.status === 'active'
+                    ? `<button class="btn-light" onclick="completeProject(${p.id})">Mark Completed</button>`
+                    : 'Completed'}
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        const donData = await apiFetch('/donations/charity');
+        document.getElementById('totalRaisedText').textContent = `INR ${donData.totalRaised}`;
+        const donBody = document.getElementById('charityDonationsBody');
+        donBody.innerHTML = donData.donations.length
+          ? donData.donations.map((d) => `
+              <tr>
+                <td>${new Date(d.createdAt).toLocaleDateString()}</td>
+                <td>${esc(d.donor_name)}</td>
+                <td>${esc(d.donor_email)}</td>
+                <td>INR ${esc(d.amount)}</td>
+                <td>${esc(d.receipt_number || '-')}</td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="5">No successful donations received yet.</td></tr>';
+      } catch (err) {
+        if (err.message.toLowerCase().includes('no charity profile')) {
+          document.getElementById('registerCharityBox').style.display = 'block';
+          document.getElementById('charityOwnerContent').style.display = 'none';
+        } else {
+          showNotice(err.message, 'error');
+        }
+      }
+    }
+
+    async function registerCharity(e) {
+      e.preventDefault();
+      try {
+        const data = await apiFetch('/charities', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('cName').value,
+            category: document.getElementById('cCat').value,
+            registration_number: document.getElementById('cReg').value,
+            mission: document.getElementById('cMission').value,
+            vision: document.getElementById('cVision').value,
+            description: document.getElementById('cDesc').value,
+            city: document.getElementById('cCity').value,
+            state: document.getElementById('cState').value,
+            postal_code: document.getElementById('cPin').value
+          })
+        });
+        showNotice(data.message);
+        loadCharityDashboard();
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function createProject(e) {
+      e.preventDefault();
+      try {
+        const data = await apiFetch('/projects', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('pTitle').value,
+            description: document.getElementById('pDesc').value,
+            target_amount: Number(document.getElementById('pTarget').value)
+          })
+        });
+        showNotice(data.message);
+        e.target.reset();
+        loadCharityDashboard();
+        loadPublicProjects();
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function completeProject(id) {
+      try {
+        const data = await apiFetch(`/projects/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'completed' })
+        });
+        showNotice(data.message);
+        loadCharityDashboard();
+        loadPublicProjects();
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function postImpactUpdate(e) {
+      e.preventDefault();
+      try {
+        const projectId = document.getElementById('uProject').value;
+        const funds = document.getElementById('uFunds').value;
+        const data = await apiFetch('/impact-updates', {
+          method: 'POST',
+          body: JSON.stringify({
+            project_id: projectId ? Number(projectId) : null,
+            title: document.getElementById('uTitle').value,
+            content: document.getElementById('uContent').value,
+            funds_utilized: funds ? Number(funds) : null
+          })
+        });
+        showNotice(data.message);
+        e.target.reset();
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    loadPublicProjects();
+    loadCharityDashboard();
+  </script>
+</body>
+</html>

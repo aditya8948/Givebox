@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GiveBox - Profile</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header id="appHeader"></header>
+
+  <div id="notice" class="notice"></div>
+
+  <div class="box">
+    <h3>My Profile</h3>
+    <div class="row">
+      <div class="col">
+        <label>Full Name</label>
+        <input id="profileName" type="text" />
+      </div>
+      <div class="col">
+        <label>Email</label>
+        <input id="profileEmail" type="text" disabled />
+      </div>
+    </div>
+    <button onclick="updateProfile()">Update Name</button>
+  </div>
+
+  <div class="box">
+    <h3>My Donations</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Charity</th>
+          <th>Project</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Receipt</th>
+        </tr>
+      </thead>
+      <tbody id="donationsBody">
+        <tr><td colspan="6">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    renderHeader();
+
+    async function loadProfile() {
+      try {
+        const data = await apiFetch('/auth/profile');
+        document.getElementById('profileName').value = data.user.full_name;
+        document.getElementById('profileEmail').value = data.user.email;
+        saveAuth(getToken(), data.user);
+        renderHeader();
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function updateProfile() {
+      try {
+        const full_name = document.getElementById('profileName').value;
+        const data = await apiFetch('/auth/profile', {
+          method: 'PUT',
+          body: JSON.stringify({ full_name })
+        });
+        saveAuth(getToken(), data.user);
+        renderHeader();
+        showNotice('Profile updated.');
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function loadMyDonations() {
+      try {
+        const data = await apiFetch('/donations/my-donations');
+        const tbody = document.getElementById('donationsBody');
+        if (!data.donations.length) {
+          tbody.innerHTML = '<tr><td colspan="6">No donations yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.donations.map((d) => `
+          <tr>
+            <td>${new Date(d.createdAt).toLocaleDateString()}</td>
+            <td>${esc(d.charity?.name || '-')}</td>
+            <td>${esc(d.project?.title || 'General Fund')}</td>
+            <td>INR ${esc(d.amount)}</td>
+            <td>${esc(d.payment_status)}</td>
+            <td>
+              ${d.payment_status === 'success'
+                ? `<button onclick="downloadReceipt(${d.id}, '${esc(d.receipt_number || 'receipt')}.pdf')">Download PDF</button>`
+                : '-'}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function downloadReceipt(id, fileName) {
+      try {
+        const res = await fetch(`${API}/donations/${id}/receipt`, {
+          headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (!res.ok) throw new Error('Could not download receipt');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    loadProfile();
+    loadMyDonations();
+  </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GiveBox - Donate</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+</head>
+<body>
+  <header id="appHeader"></header>
+
+  <div id="notice" class="notice"></div>
+
+  <div class="box" id="charityBox">Loading charity details...</div>
+
+  <div class="box">
+    <h3 id="donateHeading">Donate to This Charity</h3>
+    <form onsubmit="startDonation(event)">
+      <div id="projectFieldWrap">
+        <label>Project</label>
+        <p id="fixedProjectName" style="display: none; margin: 4px 0 12px; font-weight: 600;"></p>
+        <select id="projectSelect" style="display: none;"></select>
+      </div>
+
+      <label>Amount (INR)</label>
+      <input id="amount" type="number" min="1" value="500" required />
+
+      <label>Phone Number</label>
+      <input id="phone" type="text" value="9999999999" required />
+
+      <button type="submit">Proceed to Cashfree Payment</button>
+    </form>
+  </div>
+
+  <div class="row">
+    <div class="col box">
+      <h3>Projects</h3>
+      <div id="projectsList">Loading...</div>
+    </div>
+    <div class="col box">
+      <h3>Impact Updates</h3>
+      <div id="updatesList">Loading...</div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    renderHeader();
+
+    const params = new URLSearchParams(window.location.search);
+    const orderIdFromUrl = params.get('order_id');
+    const preselectedProjectId = params.get('project_id');
+    const charityId = params.get('charity_id') || localStorage.getItem('lastCharityId');
+    if (charityId) localStorage.setItem('lastCharityId', charityId);
+
+    const cashfree = Cashfree({ mode: 'sandbox' });
+    let fixedProjectId = preselectedProjectId ? Number(preselectedProjectId) : null;
+
+    async function verifyReturnedOrder() {
+      if (!orderIdFromUrl) return;
+      if (!getToken()) {
+        showNotice('Please log in to verify your payment.', 'error');
+        return;
+      }
+
+      try {
+        showNotice('Verifying payment...');
+        const data = await apiFetch('/donations/verify', {
+          method: 'POST',
+          body: JSON.stringify({ order_id: orderIdFromUrl })
+        });
+        if (data.success) {
+          showNotice(`${data.message}. Receipt: ${data.donation.receipt_number}`);
+        } else {
+          showNotice(data.message || 'Payment failed', 'error');
+        }
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function loadCharity() {
+      if (!charityId) {
+        document.getElementById('charityBox').textContent = 'No charity selected.';
+        return;
+      }
+
+      try {
+        const data = await apiFetch(`/charities/${charityId}`);
+        const ch = data.charity;
+
+        document.getElementById('charityBox').innerHTML = `
+          <h2>${esc(ch.name)}</h2>
+          <p class="muted">${esc(ch.category)} | ${esc(ch.city)}, ${esc(ch.state)} | Reg: ${esc(ch.registration_number)}</p>
+          <p><strong>Mission:</strong> ${esc(ch.mission)}</p>
+          ${ch.vision ? `<p><strong>Vision:</strong> ${esc(ch.vision)}</p>` : ''}
+          <p>${esc(ch.description)}</p>
+        `;
+
+        const select = document.getElementById('projectSelect');
+        const fixedEl = document.getElementById('fixedProjectName');
+        const projectsList = document.getElementById('projectsList');
+        const projects = ch.projects || [];
+        const activeProjects = projects.filter((p) => p.status === 'active');
+
+        if (!projects.length) {
+          projectsList.innerHTML = '<p class="muted">No projects listed.</p>';
+        } else {
+          projectsList.innerHTML = projects.map((p) => `
+            <div style="border-bottom:1px solid #eee; padding:8px 0;">
+              <strong>${esc(p.title)}</strong> (${esc(p.status)})<br/>
+              <span>${esc(p.description)}</span><br/>
+              <span class="muted">Raised: INR ${esc(p.raised_amount)} / ${esc(p.target_amount)}</span>
+              ${p.status === 'active'
+                ? ` &middot; <a href="/donate.html?charity_id=${ch.id}&project_id=${p.id}">Donate to this project</a>`
+                : ''}
+            </div>
+          `).join('');
+        }
+
+        // Show exact project name when donating to a specific project, otherwise list active project names
+        const matchedProject = preselectedProjectId
+          ? projects.find((p) => String(p.id) === String(preselectedProjectId))
+          : null;
+
+        if (matchedProject) {
+          fixedProjectId = matchedProject.id;
+          document.getElementById('donateHeading').textContent = `Donate to ${matchedProject.title}`;
+          fixedEl.textContent = matchedProject.title;
+          fixedEl.style.display = 'block';
+          select.style.display = 'none';
+        } else if (activeProjects.length) {
+          fixedProjectId = null;
+          select.innerHTML = activeProjects
+            .map((p) => `<option value="${p.id}">${esc(p.title)}</option>`)
+            .join('');
+          select.style.display = 'block';
+          fixedEl.style.display = 'none';
+        } else {
+          fixedProjectId = null;
+          fixedEl.textContent = 'General Charity Fund';
+          fixedEl.style.display = 'block';
+          select.style.display = 'none';
+        }
+
+        const updatesList = document.getElementById('updatesList');
+        if (!ch.updates?.length) {
+          updatesList.innerHTML = '<p class="muted">No impact updates yet.</p>';
+        } else {
+          updatesList.innerHTML = ch.updates.map((u) => `
+            <div style="border-bottom:1px solid #eee; padding:8px 0;">
+              <strong>${esc(u.title)}</strong><br/>
+              <span>${esc(u.content)}</span>
+              ${u.funds_utilized ? `<br/><span class="muted">Funds Utilized: INR ${esc(u.funds_utilized)}</span>` : ''}
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function startDonation(e) {
+      e.preventDefault();
+      if (!getToken()) {
+        showNotice('Please log in first to donate.', 'error');
+        return;
+      }
+
+      try {
+        const select = document.getElementById('projectSelect');
+        const selectedFromDropdown = select.style.display !== 'none' && select.value ? Number(select.value) : null;
+        const projectId = fixedProjectId || selectedFromDropdown;
+
+        const data = await apiFetch('/donations/initiate', {
+          method: 'POST',
+          body: JSON.stringify({
+            charity_id: Number(charityId),
+            project_id: projectId,
+            amount: Number(document.getElementById('amount').value),
+            phone: document.getElementById('phone').value
+          })
+        });
+
+        cashfree.checkout({
+          paymentSessionId: data.paymentSessionId,
+          redirectTarget: '_self'
+        });
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    verifyReturnedOrder().then(loadCharity);
+  </script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GiveBox - Login</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <div><strong>GiveBox</strong> <span class="muted">- Donation Platform</span></div>
+  </header>
+
+  <div id="notice" class="notice"></div>
+
+  <div class="box" style="max-width: 480px; margin: 30px auto;">
+    <div id="loginBox">
+      <h3>Login</h3>
+      <form onsubmit="handleLogin(event)">
+        <label>Email</label>
+        <input id="loginEmail" type="email" required />
+
+        <label>Password</label>
+        <input id="loginPassword" type="password" required />
+
+        <button type="submit">Login</button>
+      </form>
+      <p class="muted" style="margin-top: 14px;">
+        Don't have an account? <a href="#" onclick="showForm('register'); return false;">Register</a>
+      </p>
+    </div>
+
+    <div id="registerBox" style="display: none;">
+      <h3>Register</h3>
+      <form onsubmit="handleRegister(event)">
+        <label>Account Type</label>
+        <select id="regRole" onchange="toggleCharityFields()">
+          <option value="donor">Donor</option>
+          <option value="charity">Charity Organization</option>
+        </select>
+
+        <label>Full Name</label>
+        <input id="regName" type="text" required />
+
+        <label>Email</label>
+        <input id="regEmail" type="email" required />
+
+        <label>Password</label>
+        <input id="regPassword" type="password" required />
+
+        <div id="charityFields" style="display: none; border-top: 1px solid #ddd; margin-top: 12px; padding-top: 8px;">
+          <p class="muted"><strong>Charity Details</strong></p>
+
+          <label>Charity Name</label>
+          <input id="cName" type="text" />
+
+          <label>Category</label>
+          <input id="cCat" type="text" placeholder="e.g. Education, Health" />
+
+          <label>Registration Number</label>
+          <input id="cReg" type="text" />
+
+          <label>Mission</label>
+          <input id="cMission" type="text" />
+
+          <label>Vision (optional)</label>
+          <input id="cVision" type="text" />
+
+          <label>Description</label>
+          <textarea id="cDesc" rows="3"></textarea>
+
+          <label>City</label>
+          <input id="cCity" type="text" />
+
+          <label>State</label>
+          <input id="cState" type="text" />
+
+          <label>Postal Code</label>
+          <input id="cPin" type="text" />
+        </div>
+
+        <button type="submit">Register</button>
+      </form>
+      <p class="muted" style="margin-top: 14px;">
+        Already have an account? <a href="#" onclick="showForm('login'); return false;">Login</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    if (getToken() && getUser()) {
+      window.location.href = '/home.html';
+    }
+
+    const requiredCharityIds = ['cName', 'cCat', 'cReg', 'cMission', 'cDesc', 'cCity', 'cState', 'cPin'];
+
+    function showForm(type) {
+      document.getElementById('notice').style.display = 'none';
+      document.getElementById('loginBox').style.display = type === 'login' ? 'block' : 'none';
+      document.getElementById('registerBox').style.display = type === 'register' ? 'block' : 'none';
+    }
+
+    function toggleCharityFields() {
+      const isCharity = document.getElementById('regRole').value === 'charity';
+      document.getElementById('charityFields').style.display = isCharity ? 'block' : 'none';
+      requiredCharityIds.forEach((id) => {
+        document.getElementById(id).required = isCharity;
+      });
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        const data = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        saveAuth(data.token, data.user);
+        window.location.href = '/home.html';
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const role = document.getElementById('regRole').value;
+      const payload = {
+        full_name: document.getElementById('regName').value,
+        email: document.getElementById('regEmail').value,
+        password: document.getElementById('regPassword').value,
+        role
+      };
+
+      if (role === 'charity') {
+        payload.charity_name = document.getElementById('cName').value;
+        payload.category = document.getElementById('cCat').value;
+        payload.registration_number = document.getElementById('cReg').value;
+        payload.mission = document.getElementById('cMission').value;
+        payload.vision = document.getElementById('cVision').value;
+        payload.description = document.getElementById('cDesc').value;
+        payload.city = document.getElementById('cCity').value;
+        payload.state = document.getElementById('cState').value;
+        payload.postal_code = document.getElementById('cPin').value;
+      }
+
+      try {
+        const data = await apiFetch('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        saveAuth(data.token, data.user);
+        window.location.href = '/home.html';
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>

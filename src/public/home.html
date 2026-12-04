@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GiveBox - Home</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header id="appHeader"></header>
+
+  <div id="notice" class="notice"></div>
+
+  <div class="box">
+    <h3>Approved Charities</h3>
+
+    <form class="search-bar" onsubmit="event.preventDefault(); loadCharities();">
+      <input id="searchText" class="wide" placeholder="Search charity or mission..." />
+      <input id="searchCategory" placeholder="Category (e.g. Education)" />
+      <input id="searchCity" placeholder="City (e.g. Mumbai)" />
+      <button type="submit">Search</button>
+      <button type="button" class="btn-light" onclick="clearFilters()">Reset</button>
+    </form>
+
+    <div id="charitiesList">
+      <p class="muted">Loading...</p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    renderHeader();
+
+    function clearFilters() {
+      document.getElementById('searchText').value = '';
+      document.getElementById('searchCategory').value = '';
+      document.getElementById('searchCity').value = '';
+      loadCharities();
+    }
+
+    async function loadCharities() {
+      const params = new URLSearchParams();
+      const s = document.getElementById('searchText').value.trim();
+      const c = document.getElementById('searchCategory').value.trim();
+      const city = document.getElementById('searchCity').value.trim();
+      if (s) params.append('search', s);
+      if (c) params.append('category', c);
+      if (city) params.append('city', city);
+
+      try {
+        const data = await apiFetch(`/charities?${params.toString()}`);
+        const list = document.getElementById('charitiesList');
+
+        if (!data.charities.length) {
+          list.innerHTML = '<p class="muted">No approved charities found.</p>';
+          return;
+        }
+
+        list.innerHTML = data.charities.map((ch) => `
+          <div class="charity-item">
+            <div>
+              <strong>${esc(ch.name)}</strong>
+              <div class="charity-meta">${esc(ch.category)} &middot; ${esc(ch.city)}, ${esc(ch.state)}</div>
+              <p class="charity-mission">${esc(ch.mission)}</p>
+            </div>
+            <a href="/donate.html?charity_id=${ch.id}">
+              <button type="button">Donate</button>
+            </a>
+          </div>
+        `).join('');
+      } catch (err) {
+        showNotice(err.message, 'error');
+      }
+    }
+
+    loadCharities();
+  </script>
+</body>
+</html>
